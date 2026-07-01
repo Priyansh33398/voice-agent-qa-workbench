@@ -1,0 +1,19 @@
+{
+  "name": "voice-agent-qa-workbench",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Review synthetic support-call transcripts, save reviewer labels, and regression-test deterministic demo voice agents.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "express": "^5.3.0"
+  }
+}
