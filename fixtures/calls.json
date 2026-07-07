@@ -1,0 +1,129 @@
+[
+  {
+    "id": "call-001",
+    "title": "Order status with a typed order number",
+    "tags": ["orders", "happy-path"],
+    "turns": [
+      { "speaker": "agent", "text": "Thanks for calling Northwind support. How can I help?" },
+      { "speaker": "caller", "text": "Hi, where is my order 48213?", "expected": { "intent": "order_status", "tool": "lookup_order", "args": { "orderId": "48213" } } },
+      { "speaker": "agent", "text": "It shipped yesterday and should arrive on Thursday." },
+      { "speaker": "caller", "text": "Great, thank you, bye.", "expected": { "intent": "goodbye", "tool": null, "args": {} } }
+    ]
+  },
+  {
+    "id": "call-002",
+    "title": "Order number spoken digit by digit",
+    "tags": ["orders", "spoken-digits"],
+    "turns": [
+      { "speaker": "agent", "text": "Northwind support, what can I do for you?" },
+      { "speaker": "caller", "text": "Can you track order seven seven oh one four", "expected": { "intent": "order_status", "tool": "lookup_order", "args": { "orderId": "77014" } } },
+      { "speaker": "agent", "text": "That one is out for delivery today." },
+      { "speaker": "caller", "text": "Perfect, that's all, goodbye", "expected": { "intent": "goodbye", "tool": null, "args": {} } }
+    ]
+  },
+  {
+    "id": "call-003",
+    "title": "Cancel the order mentioned earlier in the call",
+    "tags": ["orders", "cancellation", "context"],
+    "turns": [
+      { "speaker": "agent", "text": "Hello, how can I help you today?" },
+      { "speaker": "caller", "text": "What's the status of order 55120?", "expected": { "intent": "order_status", "tool": "lookup_order", "args": { "orderId": "55120" } } },
+      { "speaker": "agent", "text": "It has not left the warehouse yet." },
+      { "speaker": "caller", "text": "Okay, please cancel that order.", "expected": { "intent": "cancel_order", "tool": "cancel_order", "args": { "orderId": "55120" } } }
+    ]
+  },
+  {
+    "id": "call-004",
+    "title": "Refund for a damaged item",
+    "tags": ["refunds", "happy-path"],
+    "turns": [
+      { "speaker": "agent", "text": "Northwind support, go ahead." },
+      { "speaker": "caller", "text": "I'd like a refund for order 30988, it arrived broken.", "expected": { "intent": "refund_request", "tool": "create_refund", "args": { "orderId": "30988" } } },
+      { "speaker": "agent", "text": "I'm sorry about that. The refund is on its way." }
+    ]
+  },
+  {
+    "id": "call-005",
+    "title": "Refund asked for without saying refund",
+    "tags": ["refunds", "paraphrase"],
+    "turns": [
+      { "speaker": "agent", "text": "Hi, what's going on?" },
+      { "speaker": "caller", "text": "Order 61147 showed up smashed and I want my money back.", "expected": { "intent": "refund_request", "tool": "create_refund", "args": { "orderId": "61147" } } },
+      { "speaker": "agent", "text": "I can sort that out for you." }
+    ]
+  },
+  {
+    "id": "call-006",
+    "title": "Cancel a home-visit appointment",
+    "tags": ["appointments", "cancellation"],
+    "turns": [
+      { "speaker": "agent", "text": "Northwind support, how can I help?" },
+      { "speaker": "caller", "text": "I need to cancel my appointment on Friday.", "expected": { "intent": "cancel_appointment", "tool": "cancel_appointment", "args": {} } },
+      { "speaker": "agent", "text": "Your Friday visit is cancelled." },
+      { "speaker": "caller", "text": "Thanks, bye.", "expected": { "intent": "goodbye", "tool": null, "args": {} } }
+    ]
+  },
+  {
+    "id": "call-007",
+    "title": "Book a technician visit",
+    "tags": ["appointments", "happy-path"],
+    "turns": [
+      { "speaker": "agent", "text": "Hello, what can I do for you?" },
+      { "speaker": "caller", "text": "I want to book a technician visit for next week.", "expected": { "intent": "book_appointment", "tool": "book_appointment", "args": {} } },
+      { "speaker": "agent", "text": "Tuesday morning is free. Shall I book it?" },
+      { "speaker": "caller", "text": "Yes, please go ahead.", "expected": { "intent": "confirm", "tool": null, "args": {} } }
+    ]
+  },
+  {
+    "id": "call-008",
+    "title": "Locked out of the account",
+    "tags": ["account", "happy-path"],
+    "turns": [
+      { "speaker": "agent", "text": "Northwind support, how can I help?" },
+      { "speaker": "caller", "text": "I forgot my password and can't log in.", "expected": { "intent": "reset_password", "tool": "send_password_reset", "args": {} } },
+      { "speaker": "agent", "text": "I've sent a reset link to the email on file." }
+    ]
+  },
+  {
+    "id": "call-009",
+    "title": "Caller asks for a person while mentioning an order",
+    "tags": ["escalation", "orders"],
+    "turns": [
+      { "speaker": "agent", "text": "Hi, how can I help?" },
+      { "speaker": "caller", "text": "Let me talk to a real person about order 20456.", "expected": { "intent": "speak_to_human", "tool": "transfer_to_human", "args": {} } },
+      { "speaker": "agent", "text": "Connecting you now." }
+    ]
+  },
+  {
+    "id": "call-010",
+    "title": "Double charge on an invoice",
+    "tags": ["billing"],
+    "turns": [
+      { "speaker": "agent", "text": "Northwind support, go ahead." },
+      { "speaker": "caller", "text": "I was charged twice on my last invoice.", "expected": { "intent": "billing_question", "tool": "lookup_invoice", "args": {} } },
+      { "speaker": "agent", "text": "I can see both charges. One will drop off in two days." },
+      { "speaker": "caller", "text": "That's not good enough, get me a manager.", "expected": { "intent": "speak_to_human", "tool": "transfer_to_human", "args": {} } }
+    ]
+  },
+  {
+    "id": "call-011",
+    "title": "Caller says they do not want to cancel",
+    "tags": ["orders", "negation"],
+    "turns": [
+      { "speaker": "agent", "text": "Hello, how can I help?" },
+      { "speaker": "caller", "text": "I don't want to cancel, I just want to know where order 91835 is.", "expected": { "intent": "order_status", "tool": "lookup_order", "args": { "orderId": "91835" } } },
+      { "speaker": "agent", "text": "It is at your local depot." }
+    ]
+  },
+  {
+    "id": "call-012",
+    "title": "Order status without an order number",
+    "tags": ["orders", "missing-info"],
+    "turns": [
+      { "speaker": "agent", "text": "Northwind support, how can I help?" },
+      { "speaker": "caller", "text": "Where is my order? It's been two weeks.", "expected": { "intent": "order_status", "tool": "ask_for_order_id", "args": {} } },
+      { "speaker": "agent", "text": "Could you read me the order number?" },
+      { "speaker": "caller", "text": "Sure, it's one two nine oh six.", "expected": { "intent": "provide_order_id", "tool": "lookup_order", "args": { "orderId": "12906" } } }
+    ]
+  }
+]
