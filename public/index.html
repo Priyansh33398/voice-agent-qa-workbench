@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice Agent QA Workbench</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Voice Agent QA Workbench</h1>
+    <nav>
+      <a href="#review">Review</a>
+      <a href="#runs">Runs</a>
+      <a href="#compare">Compare</a>
+    </nav>
+    <label class="reviewer">Reviewer
+      <input id="reviewer" maxlength="60" autocomplete="off" placeholder="Your name">
+    </label>
+  </header>
+  <p id="message" role="status" hidden></p>
+  <main id="view"></main>
+  <script src="app.js"></script>
+</body>
+</html>
