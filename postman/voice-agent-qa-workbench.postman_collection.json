@@ -1,0 +1,147 @@
+{
+  "info": {
+    "name": "Voice Agent QA Workbench",
+    "description": "Run the folders in order. The regression folder saves the two run ids it creates and uses them in the compare request.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4170" },
+    { "key": "labelId", "value": "" },
+    { "key": "baseRunId", "value": "" },
+    { "key": "candidateRunId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Calls",
+      "item": [
+        {
+          "name": "Health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/health" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('server is up', () => pm.response.to.have.status(200));"
+          ] } }]
+        },
+        {
+          "name": "Intents, tools and agents",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/catalog" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('has three agent versions', () => pm.expect(pm.response.json().agents).to.have.lengthOf(3));"
+          ] } }]
+        },
+        {
+          "name": "List calls by tag",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/calls?tag=cancellation" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('every call has the tag', () => {",
+            "  pm.response.json().forEach((call) => pm.expect(call.tags).to.include('cancellation'));",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Get one transcript",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/calls/call-003" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('has four turns', () => pm.expect(pm.response.json().turns).to.have.lengthOf(4));"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "Labels",
+      "item": [
+        {
+          "name": "Save a label",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/turns/call-012.2/labels",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reviewer\": \"Postman\",\n  \"verdict\": \"disagree\",\n  \"correctedTool\": \"none\",\n  \"note\": \"Could answer without a tool\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('label saved', () => pm.response.to.have.status(200));",
+            "pm.collectionVariables.set('labelId', pm.response.json().id);"
+          ] } }]
+        },
+        {
+          "name": "Reject an unknown verdict",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/turns/call-012.2/labels",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reviewer\": \"Postman\",\n  \"verdict\": \"maybe\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('returns 400', () => pm.response.to.have.status(400));"
+          ] } }]
+        },
+        {
+          "name": "Delete the label",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/labels/{{labelId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('label deleted', () => pm.response.to.have.status(204));"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "Regression",
+      "item": [
+        {
+          "name": "Run agent 1.1.0",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/runs",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"agentVersion\": \"1.1.0\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('run saved', () => pm.response.to.have.status(201));",
+            "pm.collectionVariables.set('baseRunId', pm.response.json().id);"
+          ] } }]
+        },
+        {
+          "name": "Run agent 1.2.0",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/runs",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"agentVersion\": \"1.2.0\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('run saved', () => pm.response.to.have.status(201));",
+            "pm.collectionVariables.set('candidateRunId', pm.response.json().id);"
+          ] } }]
+        },
+        {
+          "name": "List runs",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/runs" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('newest run comes first', () => {",
+            "  pm.expect(pm.response.json()[0].id).to.eql(Number(pm.collectionVariables.get('candidateRunId')));",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Get one run",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/runs/{{baseRunId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('has a result per caller turn', () => {",
+            "  const run = pm.response.json();",
+            "  pm.expect(run.results).to.have.lengthOf(run.total);",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Compare the two runs",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/compare?base={{baseRunId}}&candidate={{candidateRunId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('finds the planted regression', () => {",
+            "  const regressed = pm.response.json().turns.filter((t) => t.status === 'regressed');",
+            "  pm.expect(regressed.map((t) => t.turnId)).to.eql(['call-006.2']);",
+            "});"
+          ] } }]
+        }
+      ]
+    }
+  ]
+}
