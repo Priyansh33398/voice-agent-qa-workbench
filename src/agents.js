@@ -1,24 +1,97 @@
 'use strict';
 
-// Deterministic demo agents. Each version is an ordered list of rules: the first
-// rule whose pattern matches the caller's words decides the intent. There is no
-// model, clock or randomness here, so the same transcript always gives the same
-// result and any difference between two runs comes from the agent version.
+// The demo agents. An agent reads what the caller said, finds the first rule that
+// matches, and returns { intent, tool, args }.
+//
+// There is no AI model and nothing random here, so the same words always give the
+// same answer. Any difference between two runs comes from the agent version.
 
-const ORDER_TOOLS = {
+const RULES = {
+  goodbye: { intent: 'goodbye', matches: /\b(bye|goodbye)\b/i },
+  confirm: { intent: 'confirm', matches: /^(yes|yeah|sure|go ahead)\b/i },
+  askForHuman: { intent: 'speak_to_human', matches: /\b(real person|human|manager|representative)\b/i },
+  refund: { intent: 'refund_request', matches: /\brefund\b/i },
+  refundOrMoneyBack: { intent: 'refund_request', matches: /\b(refund|money back)\b/i },
+  cancelOrder: { intent: 'cancel_order', matches: /\bcancel\b.*\border\b/i },
+  cancelAnything: { intent: 'cancel_order', matches: /\bcancel\b/i, unless: /\bdon't want to cancel\b/i },
+  cancelAppointment: { intent: 'cancel_appointment', matches: /\bcancel\b.*\b(appointment|visit)\b/i },
+  bookAppointment: { intent: 'book_appointment', matches: /\b(book|schedule)\b/i },
+  password: { intent: 'reset_password', matches: /\b(password|log in)\b/i },
+  billing: { intent: 'billing_question', matches: /\b(invoice|charged|bill)\b/i },
+  orderStatus: { intent: 'order_status', matches: /\border\b/i },
+};
+
+// Rules are tried from top to bottom, so their order matters.
+const AGENTS = [
+  {
+    version: '1.0.0',
+    notes: 'Baseline: keyword rules and typed order numbers only.',
+    understandsSpokenDigits: false,
+    remembersOrder: false,
+    rules: [
+      RULES.goodbye,
+      RULES.cancelAppointment,
+      RULES.cancelOrder,
+      RULES.refund,
+      RULES.bookAppointment,
+      RULES.password,
+      RULES.billing,
+      RULES.orderStatus,
+      RULES.askForHuman,
+      RULES.confirm,
+    ],
+  },
+  {
+    version: '1.1.0',
+    notes: 'Understands spoken digits, remembers the order number, and puts requests for a person first.',
+    understandsSpokenDigits: true,
+    remembersOrder: true,
+    rules: [
+      RULES.askForHuman,
+      RULES.goodbye,
+      RULES.cancelAppointment,
+      RULES.cancelOrder,
+      RULES.refund,
+      RULES.bookAppointment,
+      RULES.password,
+      RULES.billing,
+      RULES.orderStatus,
+      RULES.confirm,
+    ],
+  },
+  {
+    version: '1.2.0',
+    notes: 'Handles "money back" and "don\'t want to cancel". Its broader cancel rule also catches appointments, a planted regression.',
+    understandsSpokenDigits: true,
+    remembersOrder: true,
+    rules: [
+      RULES.askForHuman,
+      RULES.goodbye,
+      RULES.cancelAnything, // The planted mistake: this runs before cancelAppointment.
+      RULES.cancelAppointment,
+      RULES.refundOrMoneyBack,
+      RULES.bookAppointment,
+      RULES.password,
+      RULES.billing,
+      RULES.orderStatus,
+      RULES.confirm,
+    ],
+  },
+];
+
+const TOOL_FOR_INTENT = {
   order_status: 'lookup_order',
   provide_order_id: 'lookup_order',
   cancel_order: 'cancel_order',
   refund_request: 'create_refund',
-};
-
-const SIMPLE_TOOLS = {
   book_appointment: 'book_appointment',
   cancel_appointment: 'cancel_appointment',
   reset_password: 'send_password_reset',
   billing_question: 'lookup_invoice',
   speak_to_human: 'transfer_to_human',
 };
+
+const NEEDS_ORDER_ID = ['order_status', 'provide_order_id', 'cancel_order', 'refund_request'];
 
 const DIGIT_WORDS = {
   zero: '0', oh: '0', one: '1', two: '2', three: '3', four: '4',
@@ -30,70 +103,52 @@ function findTypedOrderId(text) {
   return match ? match[0] : null;
 }
 
-// Speech-to-text often writes an order number as words: "seven seven oh one four".
+// Speech-to-text can write an order number as words. This turns
+// "track seven seven oh one four" into "77014" and searches that.
 function findSpokenOrderId(text) {
-  let digits = '';
-  for (const word of [...text.toLowerCase().split(/[^a-z]+/), '']) {
-    if (word in DIGIT_WORDS) {
-      digits += DIGIT_WORDS[word];
-    } else {
-      if (digits.length === 5) return digits;
-      digits = '';
-    }
-  }
-  return null;
+  const words = text.toLowerCase().split(/[^a-z]+/);
+  const digits = words.map((word) => DIGIT_WORDS[word] || ' ').join('');
+  return findTypedOrderId(digits);
 }
 
-const RULES = {
-  goodbye: ['goodbye', /\b(bye|goodbye)\b/i],
-  confirm: ['confirm', /^(yes|yeah|sure|go ahead)\b/i],
-  human: ['speak_to_human', /\b(real person|human|manager|representative)\b/i],
-  refund: ['refund_request', /\brefund\b/i],
-  refundWide: ['refund_request', /\b(refund|money back)\b/i],
-  cancelOrder: ['cancel_order', /\bcancel\b.*\border\b/i],
-  cancelAny: ['cancel_order', /(?<!\bdon't want to )\bcancel\b/i],
-  cancelAppointment: ['cancel_appointment', /\bcancel\b.*\b(appointment|visit)\b/i],
-  bookAppointment: ['book_appointment', /\b(book|schedule)\b/i],
-  password: ['reset_password', /\b(password|log in)\b/i],
-  billing: ['billing_question', /\b(invoice|charged|bill)\b/i],
-  orderStatus: ['order_status', /\b(where|track|status)\b.*\border\b|\border\b/i],
-};
+function findOrderId(agent, text) {
+  const typed = findTypedOrderId(text);
+  if (typed || !agent.understandsSpokenDigits) return typed;
+  return findSpokenOrderId(text);
+}
 
-const AGENTS = [
-  {
-    version: '1.0.0',
-    notes: 'Baseline: keyword rules and typed order numbers only.',
-    spokenDigits: false,
-    remembersOrder: false,
-    rules: [
-      RULES.goodbye, RULES.cancelAppointment, RULES.cancelOrder, RULES.refund,
-      RULES.bookAppointment, RULES.password, RULES.billing, RULES.orderStatus,
-      RULES.human, RULES.confirm,
-    ],
-  },
-  {
-    version: '1.1.0',
-    notes: 'Understands spoken digits, remembers the order number, and puts requests for a person first.',
-    spokenDigits: true,
-    remembersOrder: true,
-    rules: [
-      RULES.human, RULES.goodbye, RULES.cancelAppointment, RULES.cancelOrder,
-      RULES.refund, RULES.bookAppointment, RULES.password, RULES.billing,
-      RULES.orderStatus, RULES.confirm,
-    ],
-  },
-  {
-    version: '1.2.0',
-    notes: 'Handles "money back" and "don\'t want to cancel". Its broader cancel rule also catches appointments, a planted regression.',
-    spokenDigits: true,
-    remembersOrder: true,
-    rules: [
-      RULES.human, RULES.goodbye, RULES.cancelAny, RULES.cancelAppointment,
-      RULES.refundWide, RULES.bookAppointment, RULES.password, RULES.billing,
-      RULES.orderStatus, RULES.confirm,
-    ],
-  },
-];
+function findIntent(agent, text, orderId) {
+  const rule = agent.rules.find(({ matches, unless }) => (
+    matches.test(text) && !(unless && unless.test(text))
+  ));
+  const intent = rule ? rule.intent : 'unknown';
+
+  // "Sure, it's 12906" is the caller giving an order number, not just agreeing.
+  const onlyGaveNumber = orderId && (intent === 'unknown' || intent === 'confirm');
+  return onlyGaveNumber ? 'provide_order_id' : intent;
+}
+
+// Starts one call and returns a function that answers each caller turn in order.
+// The order number is remembered for this call only.
+function startCall(agent) {
+  let rememberedOrderId = null;
+
+  return function answer(text) {
+    let orderId = findOrderId(agent, text);
+    const intent = findIntent(agent, text, orderId);
+
+    if (orderId) rememberedOrderId = orderId;
+    if (!orderId && agent.remembersOrder) orderId = rememberedOrderId;
+
+    if (!NEEDS_ORDER_ID.includes(intent)) {
+      return { intent, tool: TOOL_FOR_INTENT[intent] || null, args: {} };
+    }
+    if (!orderId) {
+      return { intent, tool: 'ask_for_order_id', args: {} };
+    }
+    return { intent, tool: TOOL_FOR_INTENT[intent], args: { orderId } };
+  };
+}
 
 function listAgents() {
   return AGENTS.map(({ version, notes }) => ({ version, notes }));
@@ -101,34 +156,6 @@ function listAgents() {
 
 function getAgent(version) {
   return AGENTS.find((agent) => agent.version === version) || null;
-}
-
-// Starts one call. The returned function takes caller turns in order and keeps
-// only what that call has said so far.
-function startCall(agent) {
-  let rememberedOrderId = null;
-
-  return function respond(text) {
-    const spoken = agent.spokenDigits ? findSpokenOrderId(text) : null;
-    const heardOrderId = findTypedOrderId(text) || spoken;
-    if (heardOrderId) rememberedOrderId = heardOrderId;
-
-    const rule = agent.rules.find(([, pattern]) => pattern.test(text));
-    let intent = rule ? rule[0] : 'unknown';
-
-    // A bare number with no other request is the caller answering a question.
-    if (heardOrderId && (intent === 'unknown' || intent === 'confirm')) {
-      intent = 'provide_order_id';
-    }
-
-    if (intent in ORDER_TOOLS) {
-      const orderId = heardOrderId || (agent.remembersOrder ? rememberedOrderId : null);
-      return orderId
-        ? { intent, tool: ORDER_TOOLS[intent], args: { orderId } }
-        : { intent, tool: 'ask_for_order_id', args: {} };
-    }
-    return { intent, tool: SIMPLE_TOOLS[intent] || null, args: {} };
-  };
 }
 
 module.exports = { listAgents, getAgent, startCall, findSpokenOrderId };
