@@ -87,6 +87,7 @@ td code { overflow-wrap: normal; }
 .turn .expected { margin-top: 6px; }
 
 .labels { margin: 10px 0 0; padding: 0; list-style: none; }
+.labels:empty { display: none; }
 .labels li { padding: 6px 10px; background: var(--panel); border-radius: 4px; margin-bottom: 4px; }
 
 form.label-form, .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 12px; }
@@ -99,7 +100,6 @@ form.label-form [hidden] { display: none; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { color: var(--muted); font-size: 13px; font-weight: 600; }
-td.number, th.number { text-align: right; font-variant-numeric: tabular-nums; }
 
 .status { display: inline-block; padding: 1px 8px; border-radius: 4px; background: var(--panel); font-size: 13px; white-space: nowrap; }
 .status.bad { background: var(--bad-bg); color: var(--bad); }
