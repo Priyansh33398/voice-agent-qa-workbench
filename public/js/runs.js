@@ -3,6 +3,9 @@
 import { getRuns, getRun, startRun } from './api.js';
 import { el, select, table, badge, action, callerText, handle } from './dom.js';
 
+// The page is redrawn after every run, so the chosen version is kept here.
+let chosenVersion;
+
 export async function runsPage(catalog, runId) {
   const runs = await getRuns();
   const openRun = runId ? await getRun(runId) : null;
@@ -15,12 +18,15 @@ export async function runsPage(catalog, runId) {
 }
 
 function startForm(agents) {
-  const version = select(agents.map((agent) => [agent.version, agent.version]));
+  const version = select(agents.map((agent) => [agent.version, agent.version]), chosenVersion);
   const notes = el('p', { className: 'muted' });
   const showNotes = () => {
     notes.textContent = agents.find((agent) => agent.version === version.value).notes;
   };
-  version.addEventListener('change', showNotes);
+  version.addEventListener('change', () => {
+    chosenVersion = version.value;
+    showNotes();
+  });
   showNotes();
 
   const start = handle(async () => {
