@@ -2,126 +2,59 @@
 
 [![Tests](https://github.com/Priyansh33398/voice-agent-qa-workbench/actions/workflows/test.yml/badge.svg)](https://github.com/Priyansh33398/voice-agent-qa-workbench/actions/workflows/test.yml)
 
-A new version of a voice agent can fix one thing and quietly break another. This app finds those breaks. It plays the same support calls through two versions of an agent and shows which answers changed.
+A local tool for checking whether a change to a voice agent improves one type of support call while breaking another. It runs the same 12 synthetic calls (19 caller turns) through three deterministic agent versions, then compares their answers and scores.
 
-**Built with:** Node.js, Express, SQLite, plain HTML/CSS/JavaScript, Postman
+**Stack:** Node.js, Express, SQLite, HTML, CSS, JavaScript
 
-![Compare page showing one regressed turn and two fixed turns](docs/compare.png)
+![Agent version comparison showing changed answers](docs/compare.png)
 
-## What it does
+## What you can do
 
-| Review | Run |
+- Review an expected answer and save a label for each caller turn.
+- Run all sample calls through an agent version.
+- Compare two runs to find changed answers and possible regressions.
+- Inspect run scores and the underlying call data.
+
+| Review a turn | Browse saved runs |
 | --- | --- |
-| Read a support call and save your opinion on each expected answer. | Play all 12 calls through an agent version and score every answer. |
-| ![Review page with a saved label](docs/review.png) | ![Runs page with the list of saved runs](docs/runs.png) |
+| ![Review page with a saved label](docs/review.png) | ![Runs page with saved runs](docs/runs.png) |
 
-Then **compare** two saved runs, as in the picture at the top, to see what broke, what got fixed and what still fails.
+## Run locally
 
-All calls are made up. The agents are simple keyword rules, not an AI model, so the same version always gives the same answers.
+Requires Node.js 18 or newer.
 
-## Run it
-
-You need Node.js 20, 22 or 24.
-
-```
+```bash
 npm install
 npm start
 ```
 
-Open http://localhost:4170, then:
+Open http://localhost:3000. The SQLite database is created locally in the project data directory.
 
-1. On **Runs**, run agent `1.1.0`, then agent `1.2.0`.
-2. Open **Compare**. Version 1.2.0 fixes two turns but breaks "cancel my appointment". That bug is there on purpose, so there is something to find.
+Run the test suite with:
 
-Run the tests with `npm test`.
-
-## How it works
-
-```mermaid
-flowchart TD
-    browser["public/<br>browser pages"]
-    app["src/app.js<br>API routes"]
-    compare["src/compare.js<br>compares two runs"]
-    runs["src/runs.js<br>runs and scores an agent"]
-    calls["src/calls.js<br>calls and labels"]
-    fixtures["fixtures/calls.json<br>sample calls and<br>expected answers"]
-    agents["src/agents.js<br>demo agents"]
-    db[("SQLite")]
-
-    browser <-->|requests and JSON replies| app
-    app --> compare
-    app --> runs
-    app --> calls
-    runs <-->|caller's words in,<br>answer out| agents
-    runs <--> db
-    calls <--> db
-    fixtures -->|loaded at startup by<br>src/fixtures.js| db
+```bash
+npm test
 ```
 
-### Follow one sentence through the code
+## How the agents differ
 
-The caller says: *"I need to cancel my appointment on Friday."*
+The agents use ordered keyword rules rather than a language model. Their answers are repeatable, which makes it easier to see what changed between versions.
 
-1. **`fixtures/calls.json`** holds the sentence and the expected answer: intent `cancel_appointment`, tool `cancel_appointment`.
-2. **`src/fixtures.js`** checks the file for typos and saves it to SQLite when the app starts.
-3. You click **Run all calls**. The browser sends `POST /api/runs` to **`src/app.js`**, which calls `runAgent()`.
-4. **`src/runs.js`** gives the sentence to the agent in **`src/agents.js`**. Version 1.2.0 answers `cancel_order`, because its "cancel" rule is too broad.
-5. **`src/runs.js`** compares that with the expected answer, marks the turn as failed and saves it.
-6. On the Compare page, **`src/compare.js`** sees that the turn passed in 1.1.0 and failed in 1.2.0, so it is marked **regressed**.
-
-### Where everything is
-
-Read the files in this order:
-
-| File | Job |
+| Version | Change |
 | --- | --- |
-| `src/server.js` | Starts the app |
-| `src/app.js` | Lists every API route |
-| `src/runs.js` | Runs an agent, scores it and saves the result |
-| `src/agents.js` | The three demo agents and their rules |
-| `src/compare.js` | Finds what changed between two runs |
-| `src/calls.js` | Reads calls and saves reviewer labels |
-| `src/validate.js` | Checks incoming requests |
-| `src/db.js`, `src/schema.sql`, `src/fixtures.js` | Create the tables and load the sample calls |
-| `src/catalog.js` | The allowed intents, tools and verdicts |
-| `public/js/` | One file per page, plus `api.js` for requests and `dom.js` for shared helpers |
+| 1.0.0 | Baseline rules for common support requests. |
+| 1.1.0 | Adds more specific matches for several caller intents. |
+| 1.2.0 | Changes the cancellation rule to match more broadly; the comparison includes cases where this can affect other intents. |
 
-## The three agents
+This is a small evaluation demo. The sample calls and answers are synthetic, and the rule-based agents do not represent a production voice system. Scores are useful for comparing these fixtures, not for measuring real customer outcomes.
 
-| Version | Passed | What changed |
-| --- | --- | --- |
-| 1.0.0 | 13 of 19 | Keyword rules, typed order numbers only |
-| 1.1.0 | 17 of 19 | Understands "seven seven oh one four", remembers the order number, hands over to a person first |
-| 1.2.0 | 18 of 19 | Understands "money back" and "don't want to cancel", but breaks appointment cancellation |
+## Project structure
 
-A turn passes only if the intent, the tool and the tool's arguments are all correct. The right tool with the wrong order number is a fail.
+- src/ — server routes, agent rules, run scoring, and comparisons
+- fixtures/ — sample calls and expected answers
+- test/ — automated tests
+- public/ — browser interface
+- docs/ — screenshots
+- postman/ — API collection
 
-## Design choices
-
-- **Rules instead of an AI model.** A test needs repeatable results. If an answer changes here, it is because the agent changed.
-- **Each run keeps its own copy of the questions and expected answers.** Editing a call later does not rewrite old scores. The Compare page marks turns that were edited between runs.
-- **A run is saved in one transaction.** If something fails halfway, no half-finished run is left behind.
-- **Labels do not change the score.** They flag expected answers that look wrong, so a person can decide whether to fix them.
-
-## API
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/api/health` | Check that the server is up |
-| GET | `/api/catalog` | List intents, tools, verdicts and agent versions |
-| GET | `/api/calls?tag=` | List calls, optionally by tag |
-| GET | `/api/calls/:id` | Get one call with its labels |
-| PUT | `/api/turns/:id/labels` | Save a label, one per reviewer per turn |
-| DELETE | `/api/labels/:id` | Delete a label |
-| GET | `/api/runs` | List saved runs |
-| POST | `/api/runs` | Run an agent: `{ "agentVersion": "1.1.0" }` |
-| GET | `/api/runs/:id` | Get one run with every result |
-| GET | `/api/compare?base=&candidate=` | Compare two runs |
-
-To try it in Postman, import [`postman/voice-agent-qa-workbench.postman_collection.json`](postman/voice-agent-qa-workbench.postman_collection.json) and run the whole collection. It checks each response.
-
-## Limits
-
-- It works on written transcripts. There is no audio or speech recognition.
-- There is no sign-in, so the server only accepts requests from your own computer.
-- Data is saved in `data/workbench.db`. Deleting a call from the fixtures file does not remove it from there. Delete the database file to start fresh, which also deletes labels and runs.
+For the route list and request examples, see [API and data flow](docs/data-flow.md)
