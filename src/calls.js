@@ -1,7 +1,5 @@
 'use strict';
 
-// Reads calls from the database, and saves what reviewers think of them.
-
 function listCalls(db, tag) {
   const calls = db.prepare(`
     SELECT
@@ -12,7 +10,7 @@ function listCalls(db, tag) {
     LEFT JOIN turns ON turns.call_id = calls.id AND turns.speaker = 'caller'
     LEFT JOIN labels ON labels.turn_id = turns.id
     GROUP BY calls.id
-    ORDER BY calls.id
+    ORDER BY calls.rowid
   `).all().map((row) => ({
     id: row.id,
     title: row.title,
@@ -60,11 +58,21 @@ function saveLabel(db, turnId, label) {
   return formatLabel(row);
 }
 
+function listNames(db) {
+  const namesIn = (column) => db.prepare(`
+    SELECT DISTINCT ${column} AS name FROM turns WHERE ${column} IS NOT NULL ORDER BY name
+  `).all().map((row) => row.name);
+  return { intents: namesIn('expected_intent'), tools: namesIn('expected_tool') };
+}
+
+function getLabel(db, id) {
+  const row = db.prepare('SELECT * FROM labels WHERE id = ?').get(id);
+  return row ? formatLabel(row) : null;
+}
+
 function deleteLabel(db, id) {
   return db.prepare('DELETE FROM labels WHERE id = ?').run(id).changes > 0;
 }
-
-// These two turn database rows into the shape the API returns.
 
 function formatTurn(row, labels) {
   const isCaller = row.speaker === 'caller';
@@ -92,4 +100,4 @@ function formatLabel(row) {
   };
 }
 
-module.exports = { listCalls, getCall, getTurn, saveLabel, deleteLabel };
+module.exports = { listCalls, getCall, getTurn, listNames, saveLabel, getLabel, deleteLabel };
