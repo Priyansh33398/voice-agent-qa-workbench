@@ -1,8 +1,9 @@
 'use strict';
 
-// The closed set of intents and tool actions that fixtures, agents and
-// reviewer labels may use.
+// The only intents, tools and verdicts this project knows. The sample calls, the
+// agents and the reviewer labels all pick from these lists.
 
+// What the caller wants.
 const INTENTS = [
   'order_status',
   'provide_order_id',
@@ -18,6 +19,7 @@ const INTENTS = [
   'unknown',
 ];
 
+// What the agent can do about it.
 const TOOLS = [
   'lookup_order',
   'ask_for_order_id',
@@ -30,6 +32,7 @@ const TOOLS = [
   'transfer_to_human',
 ];
 
+// What a reviewer can say about an expected result.
 const VERDICTS = ['agree', 'disagree', 'unsure'];
 
 module.exports = { INTENTS, TOOLS, VERDICTS };

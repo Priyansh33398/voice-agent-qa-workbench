@@ -121,7 +121,7 @@ test('labels and runs are still there after a restart', () => {
   const file = path.join(dir, 'test.db');
   try {
     const { saveLabel, getCall } = require('../src/calls');
-    const { runAgent, listRuns } = require('../src/regression');
+    const { runAgent, listRuns } = require('../src/runs');
     const { getAgent } = require('../src/agents');
 
     const first = openDatabase(file);
