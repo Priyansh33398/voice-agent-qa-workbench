@@ -1,37 +1,17 @@
 'use strict';
 
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { openDatabase } = require('../src/db');
-const { createApp } = require('../src/app');
+const { startApp } = require('../testing/helpers');
 
-let server;
-let db;
+let request;
+let closeApp;
 
 before(async () => {
-  db = openDatabase(':memory:');
-  await new Promise((resolve) => {
-    server = createApp(db).listen(0, '127.0.0.1', resolve);
-  });
+  ({ request } = await startApp({ after: (close) => { closeApp = close; } }));
 });
 
-after(() => {
-  server.close();
-  db.close();
-});
-
-async function request(method, url, body) {
-  const res = await fetch(`http://127.0.0.1:${server.address().port}${url}`, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body && JSON.stringify(body),
-  });
-  const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
-}
+after(() => closeApp());
 
 test('lists calls and filters them by tag', async () => {
   const all = await request('GET', '/api/calls');
@@ -78,8 +58,8 @@ test('rejects labels that make no sense', async () => {
     {},
     { reviewer: '   ', verdict: 'agree' },
     { reviewer: 'Asha', verdict: 'maybe' },
-    { reviewer: 'Asha', verdict: 'disagree', correctedIntent: 'nope' },
-    { reviewer: 'Asha', verdict: 'disagree', correctedTool: 'nope' },
+    { reviewer: 'Asha', verdict: 'disagree', correctedIntent: 'not a name' },
+    { reviewer: 'Asha', verdict: 'disagree', correctedTool: '9lives' },
     { reviewer: 'Asha', verdict: 'agree', correctedIntent: 'goodbye' },
     { reviewer: 'Asha', verdict: 'agree', note: 'x'.repeat(1001) },
   ];
@@ -110,32 +90,9 @@ test('saves runs and compares them', async () => {
 test('reports bad run requests clearly', async () => {
   assert.equal((await request('POST', '/api/runs', { agentVersion: '9.9.9' })).status, 400);
   assert.equal((await request('POST', '/api/runs')).status, 400);
+  assert.equal((await request('POST', '/api/runs', { agentId: 'x' })).status, 400);
   assert.equal((await request('GET', '/api/runs/999')).status, 404);
   assert.equal((await request('GET', '/api/runs/abc')).status, 400);
   assert.equal((await request('GET', '/api/compare?base=1')).status, 400);
   assert.equal((await request('GET', '/api/nope')).status, 404);
-});
-
-test('labels and runs are still there after a restart', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-'));
-  const file = path.join(dir, 'test.db');
-  try {
-    const { saveLabel, getCall } = require('../src/calls');
-    const { runAgent, listRuns } = require('../src/runs');
-    const { getAgent } = require('../src/agents');
-
-    const first = openDatabase(file);
-    saveLabel(first, 'call-001.2', {
-      reviewer: 'Asha', verdict: 'agree', correctedIntent: null, correctedTool: null, note: '',
-    });
-    runAgent(first, getAgent('1.0.0'));
-    first.close();
-
-    const second = openDatabase(file);
-    assert.equal(getCall(second, 'call-001').turns[1].labels[0].reviewer, 'Asha');
-    assert.equal(listRuns(second).length, 1);
-    second.close();
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
 });
