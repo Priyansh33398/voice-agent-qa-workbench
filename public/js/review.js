@@ -1,27 +1,77 @@
-// The Review page: read a call and save a label on each caller turn.
+// The Review page: read a call and save a label on each caller turn. Calls are also
+// imported, exported and deleted here.
 
-import { getCalls, getCall, saveLabel, deleteLabel } from './api.js';
-import { el, select, action, words, handle, showMessage } from './dom.js';
+import { getCatalog, getCalls, getCall, deleteCall, importCalls, saveLabel, deleteLabel } from './api.js';
+import {
+  el, field, select, suggestions, suggest, action, words, button, deleteButton, handle, showMessage, openPage,
+} from './dom.js';
+import { getReviewer, isAdmin } from './session.js';
 
-const reviewerInput = document.getElementById('reviewer');
-
-export async function reviewPage(catalog, callId) {
-  const calls = await getCalls();
-  const call = await getCall(callId || calls[0].id);
+export async function reviewPage(callId) {
+  const [catalog, calls] = await Promise.all([getCatalog(), getCalls()]);
+  const call = calls.length || callId ? await getCall(callId || calls[0].id) : null;
 
   return el('div', { className: 'review' },
-    el('ul', { className: 'call-list' }, calls.map((item) => callLink(item, item.id === call.id))),
-    el('section', {},
-      el('h2', {}, call.title),
-      el('p', { className: 'small muted' }, `${call.id} · ${call.tags.join(', ')}`),
-      call.turns.map((turn) => (
-        turn.speaker === 'agent' ? agentTurn(turn) : callerTurn(catalog, call.id, turn)
-      ))));
+    el('div', {},
+      callButtons(calls),
+      el('ul', { className: 'call-list' }, calls.map((item) => callLink(item, item.id === call.id)))),
+    call ? callSection(catalog, call) : el('p', {}, 'There are no calls yet. Add one, or import a file.'));
+}
+
+function callSection(catalog, call) {
+  const remove = deleteButton('Delete call', async () => {
+    await deleteCall(call.id);
+    openPage('#review', 'Call deleted. Old runs still have their own copy.');
+  });
+  return el('section', {},
+    el('h2', {}, call.title),
+    el('p', { className: 'small muted' }, [call.id, ...call.tags].join(' · ')),
+    el('p', { className: 'links' },
+      el('a', { href: `#edit/${encodeURIComponent(call.id)}` }, 'Edit call'),
+      isAdmin() && remove),
+    suggestions('intent-names', catalog.intents),
+    suggestions('tool-names', [...catalog.tools, 'none']),
+    call.turns.map((turn) => (
+      turn.speaker === 'agent' ? agentTurn(turn) : callerTurn(catalog, call.id, turn)
+    )));
+}
+
+function callButtons(calls) {
+  const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
+  file.addEventListener('change', handle(async () => {
+    const [selected] = file.files;
+    if (!selected) return;
+    const text = await selected.text();
+    file.value = ''; // So that the same file can be chosen again.
+    openPage('#review', importSummary(await importCalls(readJson(text))));
+  }));
+
+  return el('p', { className: 'links' },
+    el('a', { href: '#edit' }, 'Add a call'),
+    button('Import', () => file.click(), 'plain'),
+    file,
+    calls.length > 0 && el('a', { href: '/api/export/calls', download: 'calls.json' }, 'Export'));
+}
+
+function readJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw new Error(`This file is not valid JSON: ${err.message}`);
+  }
+}
+
+function importSummary({ added, updated, removedLabels, newNames }) {
+  return [
+    `Added ${added} call(s) and updated ${updated}.`,
+    removedLabels && `${removedLabels} old label(s) were removed, because their line changed.`,
+    newNames.length && `New names, so check them for typos: ${newNames.join(', ')}.`,
+  ].filter(Boolean).join(' ');
 }
 
 function callLink(call, isOpen) {
   const progress = `${call.labelledTurns} of ${call.callerTurns} turns labelled`;
-  const link = el('a', { href: `#review/${call.id}` },
+  const link = el('a', { href: `#review/${encodeURIComponent(call.id)}` },
     call.title,
     el('div', { className: 'small muted' }, progress));
   if (isOpen) link.setAttribute('aria-current', 'true');
@@ -35,8 +85,6 @@ function agentTurn(turn) {
 }
 
 function callerTurn(catalog, callId, turn) {
-  // After a label is saved or removed, only this turn and the list on the left
-  // are redrawn, so a note being typed on another turn is not lost.
   async function refresh() {
     const [calls, call] = await Promise.all([getCalls(), getCall(callId)]);
     const newTurn = call.turns.find(({ id }) => id === turn.id);
@@ -63,60 +111,58 @@ function savedLabel(label, refresh) {
     label.correctedTool && `tool should be ${label.correctedTool}`,
     label.note,
   ];
-  const remove = handle(async () => {
+  const canRemove = isAdmin() || label.reviewer === getReviewer();
+  const remove = async () => {
     await deleteLabel(label.id);
     await refresh();
     showMessage('Label removed.');
-  });
+  };
   return el('li', {},
     details.filter(Boolean).join(' · '), ' ',
-    el('button', { type: 'button', className: 'plain small', onclick: remove }, 'Remove'));
+    canRemove && button('Remove', remove, 'plain small'));
 }
 
 function labelForm(catalog, turn, refresh) {
-  const toOptions = (names) => names.map((name) => [name, words(name)]);
-  const noChange = ['', 'No change'];
-
-  const verdict = select(toOptions(catalog.verdicts));
-  const intent = select([noChange, ...toOptions(catalog.intents)]);
-  const tool = select([noChange, ...toOptions([...catalog.tools, 'none'])]);
+  const verdict = select(catalog.verdicts.map((name) => [name, words(name)]));
+  const intent = suggest(el('input', { placeholder: 'No change' }), 'intent-names');
+  const tool = suggest(el('input', { placeholder: 'No change' }), 'tool-names');
   const note = el('input', { maxLength: 1000 });
-  const button = el('button', { type: 'submit' });
-  const intentField = el('label', {}, 'Correct intent', intent);
-  const toolField = el('label', {}, 'Correct tool', tool);
+  const submit = el('button', { type: 'submit' });
+  const intentField = field('Correct intent', intent);
+  const toolField = field('Correct tool, or none', tool);
+  const noteField = field('Note', note);
+  noteField.classList.add('note');
   let edited = false;
 
-  // Corrections only make sense when the reviewer disagrees.
   function showCorrections() {
     const agrees = verdict.value !== 'disagree';
     intentField.hidden = agrees;
     toolField.hidden = agrees;
   }
 
-  // Fills the form with this reviewer's saved label, unless they started editing.
   function fill() {
     if (edited) return;
-    const saved = turn.labels.find((label) => label.reviewer === reviewerInput.value.trim());
+    const saved = turn.labels.find((label) => label.reviewer === getReviewer());
     verdict.value = saved?.verdict ?? 'agree';
     intent.value = saved?.correctedIntent ?? '';
     tool.value = saved?.correctedTool ?? '';
     note.value = saved?.note ?? '';
-    button.textContent = saved ? 'Update label' : 'Save label';
+    submit.textContent = saved ? 'Update label' : 'Save label';
     showCorrections();
   }
 
   const save = handle(async () => {
-    const reviewer = reviewerInput.value.trim();
+    const reviewer = getReviewer();
     if (!reviewer) {
-      reviewerInput.focus();
+      document.getElementById('reviewer').focus();
       throw new Error('Enter your name in the Reviewer box first.');
     }
     const disagrees = verdict.value === 'disagree';
     await saveLabel(turn.id, {
       reviewer,
       verdict: verdict.value,
-      correctedIntent: (disagrees && intent.value) || null,
-      correctedTool: (disagrees && tool.value) || null,
+      correctedIntent: (disagrees && intent.value.trim()) || null,
+      correctedTool: (disagrees && tool.value.trim()) || null,
       note: note.value,
     });
     await refresh();
@@ -124,11 +170,11 @@ function labelForm(catalog, turn, refresh) {
   });
 
   const form = el('form', { className: 'label-form', onsubmit: save },
-    el('label', {}, 'Your verdict', verdict),
+    field('Your verdict', verdict),
     intentField,
     toolField,
-    el('label', { className: 'note' }, 'Note', note),
-    button);
+    noteField,
+    submit);
   form.addEventListener('input', () => {
     edited = true;
     showCorrections();
@@ -138,7 +184,6 @@ function labelForm(catalog, turn, refresh) {
   return form;
 }
 
-// Called when the name in the Reviewer box changes.
 export function updateLabelForms() {
   for (const form of document.querySelectorAll('.label-form')) {
     form.dispatchEvent(new Event('reviewerchange'));
