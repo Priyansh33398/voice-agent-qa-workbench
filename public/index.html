@@ -10,14 +10,14 @@
 <body>
   <header>
     <h1>Voice Agent QA Workbench</h1>
-    <nav>
+    <nav hidden>
       <a href="#review">Review</a>
       <a href="#runs">Runs</a>
       <a href="#compare">Compare</a>
+      <a href="#agents">Agents</a>
+      <a href="#team">Team</a>
     </nav>
-    <label class="reviewer">Reviewer
-      <input id="reviewer" maxlength="60" autocomplete="off" placeholder="Your name">
-    </label>
+    <div id="who"></div>
   </header>
   <p id="message" role="status" hidden></p>
   <main id="view"></main>
