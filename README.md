@@ -1,60 +1,52 @@
-# Voice Agent QA & Regression Workbench
+---
+title: Voice Agent QA
+emoji: 🎙️
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
 
-[![Tests](https://github.com/Priyansh33398/voice-agent-qa-workbench/actions/workflows/test.yml/badge.svg)](https://github.com/Priyansh33398/voice-agent-qa-workbench/actions/workflows/test.yml)
+# Voice Agent QA
 
-A local tool for checking whether a change to a voice agent improves one type of support call while breaking another. It runs the same 12 synthetic calls (19 caller turns) through three deterministic agent versions, then compares their answers and scores.
-
-**Stack:** Node.js, Express, SQLite, HTML, CSS, JavaScript
-
-![Agent version comparison showing changed answers](docs/compare.png)
-
-## What you can do
-
-- Review an expected answer and save a label for each caller turn.
-- Run all sample calls through an agent version.
-- Compare two runs to find changed answers and possible regressions.
-- Inspect run scores and the underlying call data.
-
-| Review a turn | Browse saved runs |
-| --- | --- |
-| ![Review page with a saved label](docs/review.png) | ![Runs page with saved runs](docs/runs.png) |
+I use this to check whether a change to a support agent fixes one call and breaks another. It works with transcripts, so you can test the agent's decisions without placing a call.
 
 ## Run locally
 
-Requires Node.js 18 or newer.
+Use Node.js 22 and run these commands from the project folder.
 
-```bash
-npm install
+```sh
+npm ci
 npm start
 ```
 
-Open http://localhost:3000. The SQLite database is created locally in the project data directory.
+Open http://localhost:4170. The first start loads 12 synthetic calls into SQLite. Run `npm test` to run the tests.
 
-Run the test suite with:
+## Check a change
 
-```bash
-npm test
+Open **Review** and pick a call. Each caller line has an expected intent, tool and arguments. For example, when someone asks about order 48213, the agent should call `lookup_order` with that order number. Labels record reviewer feedback. Use **Edit call** to change the expected answer.
+
+In **Runs**, pick a version and click **Run all calls**. The three built-in versions use keyword rules. On the original 19 caller turns they pass 13, 17 and 18 respectively.
+
+Try 1.1.0 and 1.2.0, then open **Compare**. The score goes up by one, but two turns improved and one got worse. The newer rule matches “cancel” before it checks for appointments, so the agent tries to cancel an order.
+
+## Connect an agent
+
+Add an endpoint under **Agents**. For a local example, run `node examples/agent-server.js` in another terminal and enter `http://localhost:4200`. A hosted copy needs an endpoint reachable from the server.
+
+The browser sends a run request to Express. `src/runs.js` reads the saved calls and sends each caller line to the agent in order, along with the earlier transcript, call ID, session ID and `dryRun: true`. Use a test endpoint that respects that flag and does not perform real actions.
+
+The endpoint should return JSON like this.
+
+```json
+{"intent":"order_status","tool":"lookup_order","args":{"orderId":"48213"}}
 ```
 
-## How the agents differ
+`src/score.js` checks each answer. SQLite keeps the results and the expected answers from that run. `src/compare.js` matches turns by ID and flags edits between runs.
 
-The agents use ordered keyword rules rather than a language model. Their answers are repeatable, which makes it easier to see what changed between versions.
+## Hosting
 
-| Version | Change |
-| --- | --- |
-| 1.0.0 | Baseline rules for common support requests. |
-| 1.1.0 | Adds more specific matches for several caller intents. |
-| 1.2.0 | Changes the cancellation rule to match more broadly; the comparison includes cases where this can affect other intents. |
+The Docker image listens on port 7860. Set `ADMIN_PASSWORD` as a secret before starting it (at least 12 characters). Open the app in its own tab and sign in as `admin`. Use **Team** to add people.
 
-This is a small evaluation demo. The sample calls and answers are synthetic, and the rule-based agents do not represent a production voice system. Scores are useful for comparing these fixtures, not for measuring real customer outcomes.
-
-## Project structure
-
-- src/ — server routes, agent rules, run scoring, and comparisons
-- fixtures/ — sample calls and expected answers
-- test/ — automated tests
-- public/ — browser interface
-- docs/ — screenshots
-- postman/ — API collection
-
-For the route list and request examples, see [API and data flow](docs/data-flow.md)
+The default database is `data/workbench.db`. It includes agent credentials. Keep backups private and use persistent storage for anything you need to keep. A Space can lose local files when it restarts. Set `DB_FILE` to change the database path or `SAMPLE_DATA=off` to start a fresh database without sample calls or built-in agents.
