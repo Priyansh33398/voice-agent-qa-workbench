@@ -1,13 +1,3 @@
----
-title: Voice Agent QA
-emoji: 🎙️
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # Voice Agent QA
 
 I use this to check whether a change to a support agent fixes one call and breaks another. It works with transcripts, so you can test the agent's decisions without placing a call.
@@ -30,6 +20,8 @@ Open **Review** and pick a call. Each caller line has an expected intent, tool a
 In **Runs**, pick a version and click **Run all calls**. The three built-in versions use keyword rules. On the original 19 caller turns they pass 13, 17 and 18 respectively.
 
 Try 1.1.0 and 1.2.0, then open **Compare**. The score goes up by one, but two turns improved and one got worse. The newer rule matches “cancel” before it checks for appointments, so the agent tries to cancel an order.
+
+![Comparison of two saved runs](docs/compare.png)
 
 ## Connect an agent
 
