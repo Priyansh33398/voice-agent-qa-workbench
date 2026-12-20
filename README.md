@@ -21,14 +21,14 @@ A local tool for checking whether a change to a voice agent improves one type of
 
 ## Run locally
 
-Requires Node.js 18 or newer.
+Requires Node.js 20 or newer.
 
 ```bash
 npm install
 npm start
 ```
 
-Open http://localhost:3000. The SQLite database is created locally in the project data directory.
+Open http://localhost:4170. The SQLite database is created locally in the project data directory.
 
 Run the test suite with:
 
