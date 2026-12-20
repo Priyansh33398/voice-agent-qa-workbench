@@ -1,22 +1,63 @@
 'use strict';
 
-// Start here. Opens the database, builds the app, and starts listening.
-
-const path = require('node:path');
+const { readConfig } = require('./config');
 const { openDatabase } = require('./db');
+const { createRunner } = require('./runs');
 const { createApp } = require('./app');
+const { readSampleCalls } = require('./samples');
+const { hasUsers, addUser } = require('./accounts');
+const { parseUser } = require('./validate');
 
-const PORT = Number(process.env.PORT || 4170);
-const DB_FILE = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'workbench.db');
+async function main() {
+  const config = readConfig();
+  const db = openDatabase(config.dbFile, config.sampleData ? readSampleCalls() : []);
 
-const db = openDatabase(DB_FILE);
-const app = createApp(db);
-
-// There is no sign-in, so this only accepts requests from this computer.
-app.listen(PORT, '127.0.0.1', (err) => {
-  if (err) {
-    console.error(`Could not start on port ${PORT}: ${err.message}`);
-    process.exit(1);
+  if (config.adminPassword && !hasUsers(db)) {
+    const admin = parseUser({ name: config.adminName, password: config.adminPassword, isAdmin: true });
+    await addUser(db, admin);
+    console.log(`Created the first account: ${admin.name}`);
   }
-  console.log(`Voice Agent QA Workbench: http://localhost:${PORT}`);
+  if (!config.isLocal && !hasUsers(db)) {
+    throw new Error('Set ADMIN_PASSWORD (12 characters or more) to create the first account before using HOST');
+  }
+
+  const runner = createRunner(db);
+  const app = createApp({
+    db,
+    runner,
+    isLocal: config.isLocal,
+    trustProxy: config.trustProxy,
+    builtInAgents: config.sampleData,
+  });
+  const server = app.listen(config.port, config.host, (err) => {
+    if (err) {
+      console.error(`Could not start on port ${config.port}: ${err.message}`);
+      process.exit(1);
+    }
+    const name = config.isLocal ? 'localhost' : config.host;
+    console.log(`Voice Agent QA Workbench: http://${name}:${server.address().port}`);
+    if (!config.isLocal && !config.trustProxy) {
+      console.log('Passwords are only safe over HTTPS. Put this behind an HTTPS proxy and set TRUST_PROXY=1.');
+    }
+  });
+
+  let isStopping = false;
+  async function stop() {
+    if (isStopping) return;
+    isStopping = true;
+    setTimeout(() => process.exit(1), 8000).unref();
+    await runner.stopAll();
+    server.close(() => {
+      db.close();
+      process.exit(0);
+    });
+    server.closeIdleConnections();
+  }
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}
+
+main().catch((err) => {
+  console.error(`Could not start: ${err.message}`);
+  process.exit(1);
 });

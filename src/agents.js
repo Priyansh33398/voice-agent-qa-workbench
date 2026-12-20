@@ -1,11 +1,5 @@
 'use strict';
 
-// The demo agents. An agent reads what the caller said, finds the first rule that
-// matches, and returns { intent, tool, args }.
-//
-// There is no AI model and nothing random here, so the same words always give the
-// same answer. Any difference between two runs comes from the agent version.
-
 const RULES = {
   goodbye: { intent: 'goodbye', matches: /\b(bye|goodbye)\b/i },
   confirm: { intent: 'confirm', matches: /^(yes|yeah|sure|go ahead)\b/i },
@@ -61,13 +55,13 @@ const AGENTS = [
   },
   {
     version: '1.2.0',
-    notes: 'Handles "money back" and "don\'t want to cancel". Its broader cancel rule also catches appointments, a planted regression.',
+    notes: 'Adds refund phrases and changes how cancellation requests are matched.',
     understandsSpokenDigits: true,
     remembersOrder: true,
     rules: [
       RULES.askForHuman,
       RULES.goodbye,
-      RULES.cancelAnything, // The planted mistake: this runs before cancelAppointment.
+      RULES.cancelAnything,
       RULES.cancelAppointment,
       RULES.refundOrMoneyBack,
       RULES.bookAppointment,
@@ -123,7 +117,6 @@ function findIntent(agent, text, orderId) {
   ));
   const intent = rule ? rule.intent : 'unknown';
 
-  // "Sure, it's 12906" is the caller giving an order number, not just agreeing.
   const onlyGaveNumber = orderId && (intent === 'unknown' || intent === 'confirm');
   return onlyGaveNumber ? 'provide_order_id' : intent;
 }

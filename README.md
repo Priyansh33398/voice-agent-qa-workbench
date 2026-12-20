@@ -1,127 +1,43 @@
-# Voice Agent QA & Regression Workbench
+# Voice Agent QA
 
-[![Tests](https://github.com/Priyansh33398/voice-agent-qa-workbench/actions/workflows/test.yml/badge.svg)](https://github.com/Priyansh33398/voice-agent-qa-workbench/actions/workflows/test.yml)
+I use this to check whether a change to a support agent fixes one call and breaks another. It works with transcripts, so you can test the agent's decisions without placing a call.
 
-A new version of a voice agent can fix one thing and quietly break another. This app finds those breaks. It plays the same support calls through two versions of an agent and shows which answers changed.
+## Run locally
 
-**Built with:** Node.js, Express, SQLite, plain HTML/CSS/JavaScript, Postman
+Use Node.js 22 and run these commands from the project folder.
 
-![Compare page showing one regressed turn and two fixed turns](docs/compare.png)
-
-## What it does
-
-| Review | Run |
-| --- | --- |
-| Read a support call and save your opinion on each expected answer. | Play all 12 calls through an agent version and score every answer. |
-| ![Review page with a saved label](docs/review.png) | ![Runs page with the list of saved runs](docs/runs.png) |
-
-Then **compare** two saved runs, as in the picture at the top, to see what broke, what got fixed and what still fails.
-
-All calls are made up. The agents are simple keyword rules, not an AI model, so the same version always gives the same answers.
-
-## Run it
-
-You need Node.js 20, 22 or 24.
-
-```
-npm install
+```sh
+npm ci
 npm start
 ```
 
-Open http://localhost:4170, then:
+Open http://localhost:4170. The first start loads 12 synthetic calls into SQLite. Run `npm test` to run the tests.
 
-1. On **Runs**, run agent `1.1.0`, then agent `1.2.0`.
-2. Open **Compare**. Version 1.2.0 fixes two turns but breaks "cancel my appointment". That bug is there on purpose, so there is something to find.
+## Check a change
 
-Run the tests with `npm test`.
+Open **Review** and pick a call. Each caller line has an expected intent, tool and arguments. For example, when someone asks about order 48213, the agent should call `lookup_order` with that order number. Labels record reviewer feedback. Use **Edit call** to change the expected answer.
 
-## How it works
+In **Runs**, pick a version and click **Run all calls**. The three built-in versions use keyword rules. On the original 19 caller turns they pass 13, 17 and 18 respectively.
 
-```mermaid
-flowchart TD
-    browser["public/<br>browser pages"]
-    app["src/app.js<br>API routes"]
-    compare["src/compare.js<br>compares two runs"]
-    runs["src/runs.js<br>runs and scores an agent"]
-    calls["src/calls.js<br>calls and labels"]
-    fixtures["fixtures/calls.json<br>sample calls and<br>expected answers"]
-    agents["src/agents.js<br>demo agents"]
-    db[("SQLite")]
+Try 1.1.0 and 1.2.0, then open **Compare**. The score goes up by one, but two turns improved and one got worse. The newer rule matches “cancel” before it checks for appointments, so the agent tries to cancel an order.
 
-    browser <-->|requests and JSON replies| app
-    app --> compare
-    app --> runs
-    app --> calls
-    runs <-->|caller's words in,<br>answer out| agents
-    runs <--> db
-    calls <--> db
-    fixtures -->|loaded at startup by<br>src/fixtures.js| db
+## Connect an agent
+
+Add an endpoint under **Agents**. For a local example, run `node examples/agent-server.js` in another terminal and enter `http://localhost:4200`. A hosted copy needs an endpoint reachable from the server.
+
+The browser sends a run request to Express. `src/runs.js` reads the saved calls and sends each caller line to the agent in order, along with the earlier transcript, call ID, session ID and `dryRun: true`. Use a test endpoint that respects that flag and does not perform real actions.
+
+The endpoint should return JSON like this.
+
+```json
+{"intent":"order_status","tool":"lookup_order","args":{"orderId":"48213"}}
 ```
 
-### Follow one sentence through the code
+`src/score.js` checks each answer. SQLite keeps the results and the expected answers from that run. `src/compare.js` matches turns by ID and flags edits between runs.
 
-The caller says: *"I need to cancel my appointment on Friday."*
+## Hosting
 
-1. **`fixtures/calls.json`** holds the sentence and the expected answer: intent `cancel_appointment`, tool `cancel_appointment`.
-2. **`src/fixtures.js`** checks the file for typos and saves it to SQLite when the app starts.
-3. You click **Run all calls**. The browser sends `POST /api/runs` to **`src/app.js`**, which calls `runAgent()`.
-4. **`src/runs.js`** gives the sentence to the agent in **`src/agents.js`**. Version 1.2.0 answers `cancel_order`, because its "cancel" rule is too broad.
-5. **`src/runs.js`** compares that with the expected answer, marks the turn as failed and saves it.
-6. On the Compare page, **`src/compare.js`** sees that the turn passed in 1.1.0 and failed in 1.2.0, so it is marked **regressed**.
+The Docker image listens on port 7860. Set `ADMIN_PASSWORD` as a secret before starting it (at least 12 characters). Open the app in its own tab and sign in as `admin`. Use **Team** to add people.
 
-### Where everything is
+The default database is `data/workbench.db`. It includes agent credentials. Keep backups private and use persistent storage for anything you need to keep. A Space can lose local files when it restarts. Set `DB_FILE` to change the database path or `SAMPLE_DATA=off` to start a fresh database without sample calls or built-in agents.
 
-Read the files in this order:
-
-| File | Job |
-| --- | --- |
-| `src/server.js` | Starts the app |
-| `src/app.js` | Lists every API route |
-| `src/runs.js` | Runs an agent, scores it and saves the result |
-| `src/agents.js` | The three demo agents and their rules |
-| `src/compare.js` | Finds what changed between two runs |
-| `src/calls.js` | Reads calls and saves reviewer labels |
-| `src/validate.js` | Checks incoming requests |
-| `src/db.js`, `src/schema.sql`, `src/fixtures.js` | Create the tables and load the sample calls |
-| `src/catalog.js` | The allowed intents, tools and verdicts |
-| `public/js/` | One file per page, plus `api.js` for requests and `dom.js` for shared helpers |
-
-## The three agents
-
-| Version | Passed | What changed |
-| --- | --- | --- |
-| 1.0.0 | 13 of 19 | Keyword rules, typed order numbers only |
-| 1.1.0 | 17 of 19 | Understands "seven seven oh one four", remembers the order number, hands over to a person first |
-| 1.2.0 | 18 of 19 | Understands "money back" and "don't want to cancel", but breaks appointment cancellation |
-
-A turn passes only if the intent, the tool and the tool's arguments are all correct. The right tool with the wrong order number is a fail.
-
-## Design choices
-
-- **Rules instead of an AI model.** A test needs repeatable results. If an answer changes here, it is because the agent changed.
-- **Each run keeps its own copy of the questions and expected answers.** Editing a call later does not rewrite old scores. The Compare page marks turns that were edited between runs.
-- **A run is saved in one transaction.** If something fails halfway, no half-finished run is left behind.
-- **Labels do not change the score.** They flag expected answers that look wrong, so a person can decide whether to fix them.
-
-## API
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/api/health` | Check that the server is up |
-| GET | `/api/catalog` | List intents, tools, verdicts and agent versions |
-| GET | `/api/calls?tag=` | List calls, optionally by tag |
-| GET | `/api/calls/:id` | Get one call with its labels |
-| PUT | `/api/turns/:id/labels` | Save a label, one per reviewer per turn |
-| DELETE | `/api/labels/:id` | Delete a label |
-| GET | `/api/runs` | List saved runs |
-| POST | `/api/runs` | Run an agent: `{ "agentVersion": "1.1.0" }` |
-| GET | `/api/runs/:id` | Get one run with every result |
-| GET | `/api/compare?base=&candidate=` | Compare two runs |
-
-To try it in Postman, import [`postman/voice-agent-qa-workbench.postman_collection.json`](postman/voice-agent-qa-workbench.postman_collection.json) and run the whole collection. It checks each response.
-
-## Limits
-
-- It works on written transcripts. There is no audio or speech recognition.
-- There is no sign-in, so the server only accepts requests from your own computer.
-- Data is saved in `data/workbench.db`. Deleting a call from the fixtures file does not remove it from there. Delete the database file to start fresh, which also deletes labels and runs.
