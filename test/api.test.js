@@ -13,6 +13,15 @@ before(async () => {
 
 after(() => closeApp());
 
+test('public files omit modification times and file-based tags', async () => {
+  for (const path of ['/', '/styles.css', '/js/main.js']) {
+    const { status, headers } = await request('HEAD', path);
+    assert.equal(status, 200);
+    assert.equal(headers.get('last-modified'), null);
+    assert.equal(headers.get('etag'), null);
+  }
+});
+
 test('lists calls and filters them by tag', async () => {
   const all = await request('GET', '/api/calls');
   assert.equal(all.status, 200);

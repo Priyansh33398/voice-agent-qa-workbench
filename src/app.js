@@ -21,7 +21,10 @@ function createApp({ db, runner, isLocal = true, trustProxy = false, builtInAgen
   if (trustProxy) app.set('trust proxy', 1);
 
   app.use(access.setSecurityHeaders);
-  app.use(express.static(path.join(__dirname, '..', 'public')));
+  app.use(express.static(path.join(__dirname, '..', 'public'), {
+    lastModified: false,
+    etag: false,
+  }));
 
   app.get('/api/health', (req, res) => {
     db.prepare('SELECT 1').get();
